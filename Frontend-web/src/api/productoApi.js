@@ -1,9 +1,5 @@
 import { axiosClient } from "./axiosClient";
 
-/* ==========================
-   LISTAR TODOS
-========================== */
-
 export const obtenerProductos = async () => {
 
     const { data } = await axiosClient.get("/producto");
@@ -11,10 +7,6 @@ export const obtenerProductos = async () => {
     return data;
 
 };
-
-/* ==========================
-   LISTAR MIS PRODUCTOS
-========================== */
 
 export const obtenerMisProductos = async () => {
 
@@ -24,10 +16,6 @@ export const obtenerMisProductos = async () => {
 
 };
 
-/* ==========================
-   OBTENER POR ID
-========================== */
-
 export const obtenerProducto = async (id) => {
 
     const { data } = await axiosClient.get(`/producto/${id}`);
@@ -35,10 +23,6 @@ export const obtenerProducto = async (id) => {
     return data;
 
 };
-
-/* ==========================
-   CREAR
-========================== */
 
 export const crearProducto = async (producto) => {
 
@@ -50,10 +34,6 @@ export const crearProducto = async (producto) => {
     return data;
 
 };
-
-/* ==========================
-   ACTUALIZAR
-========================== */
 
 export const actualizarProducto = async (
     id,
@@ -69,10 +49,6 @@ export const actualizarProducto = async (
 
 };
 
-/* ==========================
-   ELIMINAR
-========================== */
-
 export const eliminarProducto = async (id) => {
 
     const { data } = await axiosClient.delete(
@@ -83,10 +59,30 @@ export const eliminarProducto = async (id) => {
 
 };
 
-/* ==========================
-   OBTENER PRODUCTOS POR NEGOCIO
-========================== */
 export const obtenerProductosPorNegocio = async (idNegocio) => {
     const { data } = await axiosClient.get(`/producto/negocio/${idNegocio}`);
     return data;
+};
+
+export const buscarProductosYNegociosApi = async (query) => {
+  try {
+    
+    const { data } = await axiosClient.get("/producto/buscar", {
+      params: { q: query },
+    });
+    return data;
+  } catch (error) {
+    console.error("Error al buscar:", error);
+    throw error;
+  }
+};
+
+export const obtenerProductosMasVendidos = async () => {
+  try {
+    const { data } = await axiosClient.get("/producto/mas-vendidos");
+    return data; 
+  } catch (error) {
+    console.error("Error al obtener más vendidos:", error);
+    return [];
+  }
 };

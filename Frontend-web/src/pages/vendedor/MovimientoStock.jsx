@@ -17,7 +17,7 @@ import {
 
 import { listarMovimientos, getNegocioUsuario } from "../../api/movimientoStockApi";
 import { obtenerMisProductos, eliminarProducto } from "../../api/productoApi";
-import ModalProductos from "../../components/ModalProductos";
+import ModalProductos from "../../components/negocio/ModalProductos";
 
 import "../../styles/MovimientoStock.css";
 
@@ -66,7 +66,7 @@ function AdminMovimientoStock() {
         setIdNegocio(10);
       }
     };
-    inicializar();
+    void inicializar();
   }, []);
 
   // ==========================
@@ -74,12 +74,20 @@ function AdminMovimientoStock() {
   // ==========================
   const cargarMovimientos = async () => {
     if (!id_negocio) return;
+
     try {
       setCargando(true);
+
       const { data } = await listarMovimientos(id_negocio);
-      setMovimientos(data);
+
+      setMovimientos(Array.isArray(data) ? data : []);
+
+      if (!Array.isArray(data)) {
+        console.error("La respuesta de movimientos no es un arreglo:", data);
+      }
     } catch (error) {
-      console.error(error);
+      console.error("Error al cargar movimientos:", error);
+      setMovimientos([]);
       alert("No fue posible cargar los movimientos.");
     } finally {
       setCargando(false);
@@ -92,10 +100,17 @@ function AdminMovimientoStock() {
   const cargarProductosTabla = async () => {
     try {
       setCargandoProductos(true);
+
       const data = await obtenerMisProductos();
-      setProductos(data);
+
+      setProductos(Array.isArray(data) ? data : []);
+
+      if (!Array.isArray(data)) {
+        console.error("La respuesta de productos no es un arreglo:", data);
+      }
     } catch (error) {
       console.error("Error al cargar productos:", error);
+      setProductos([]);
     } finally {
       setCargandoProductos(false);
     }
@@ -103,8 +118,8 @@ function AdminMovimientoStock() {
 
   useEffect(() => {
     if (id_negocio) {
-      cargarMovimientos();
-      cargarProductosTabla();
+      void cargarMovimientos();
+      void cargarProductosTabla();
     }
   }, [id_negocio]);
 
@@ -194,14 +209,22 @@ function AdminMovimientoStock() {
   };
 
   const manejarEliminarProducto = async (id_producto) => {
-    if (!window.confirm("¿Estás seguro de eliminar este producto?")) return;
+    const confirmar = window.confirm(
+      "¿Estás seguro de eliminar este producto?\n\n" +
+      "• Si el producto NO tiene ventas, se eliminará.\n" +
+      "• Si el producto YA tiene ventas, se marcará como INACTIVO y desaparecerá del catálogo, pero su historial de ventas se conservará."
+    );
+
+    if (!confirmar) return;
+
     try {
-      await eliminarProducto(id_producto);
-      cargarProductosTabla();
-      cargarMovimientos();
+      const respuesta = await eliminarProducto(id_producto);
+      alert(respuesta.mensaje);
+      void cargarProductosTabla();
+      void cargarMovimientos();
     } catch (error) {
       console.error("Error al eliminar producto:", error);
-      alert("No se pudo eliminar el producto.");
+      alert(error.response?.data?.mensaje || "No se pudo procesar la solicitud.");
     }
   };
 
@@ -246,8 +269,8 @@ function AdminMovimientoStock() {
           {vistaActiva === "productos" && (
             <button className="btn-green btn-nuevo-prod-corto" onClick={abrirModalCrear}>
               <FaPlus /> Nuevo Producto
-              </button>
-            )}
+            </button>
+          )}
         </div>
 
         {/* Barra de Búsqueda y Filtros */}
@@ -271,8 +294,9 @@ function AdminMovimientoStock() {
             {vistaActiva === "movimientos" && (
               <>
                 <FaFilter />
-                <label>Tipo:</label>
+                <label htmlFor="tipo-filtro">Tipo:</label>
                 <select
+                  id="tipo-filtro"
                   className="filter-select usuarios-select"
                   value={tipoFiltro}
                   onChange={(e) => setTipoFiltro(e.target.value)}
@@ -280,7 +304,6 @@ function AdminMovimientoStock() {
                   <option value="TODOS">Todos</option>
                   <option value="ENTRADA">Entradas</option>
                   <option value="SALIDA">Salidas</option>
-                  <option value="AJUSTE">Ajustes</option>
                 </select>
               </>
             )}
@@ -358,6 +381,10 @@ function AdminMovimientoStock() {
                           )}
                           <div>
                             <strong>{prod.nombre_producto}</strong>
+                            {/* 👇 ETIQUETA INACTIVO MOVIDA AQUÍ */}
+                            {prod.estado_producto === "INACTIVO" && (
+                              <span className="badge-inactivo">INACTIVO</span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -434,8 +461,8 @@ function AdminMovimientoStock() {
         onClose={() => {
           setModalProductosAbierto(false);
           setProductoAEditar(null);
-          cargarProductosTabla();
-          cargarMovimientos(); 
+          void cargarProductosTabla();
+          void cargarMovimientos();
         }}
         idNegocio={id_negocio}
       />

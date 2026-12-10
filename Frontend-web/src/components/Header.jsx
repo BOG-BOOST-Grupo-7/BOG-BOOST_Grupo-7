@@ -1,7 +1,7 @@
 import "../styles/Header.css";
 import { useEffect, useState } from "react";
 import { obtenerNotificaciones } from "../api/notificacionApi";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import logo from "../assets/logo.png";
 import { obtenerCategorias } from "../api/categoriaApi";
 import { useAuth } from "../context/AuthContext";
@@ -10,28 +10,30 @@ import { logoutUser } from "../api/auth";
 function Header() {
   const navigate = useNavigate();
 
-  const { user, rol, logout, isAuthenticated } = useAuth();
+  const { user, perfil, rol, logout, isAuthenticated } = useAuth();
 
   const [catalogoOpen, setCatalogoOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendientes, setPendientes] = useState(0);
   const [categorias, setCategorias] = useState([]);
   
-  // 1. Estado para almacenar lo que el usuario escribe en el buscador
   const [searchTerm, setSearchTerm] = useState("");
 
   const go = (path) => {
     navigate(path);
+    cerrarMenus();
+  };
+
+  const cerrarMenus = () => {
     setCatalogoOpen(false);
     setMobileMenuOpen(false);
   };
 
-  // 2. Función para manejar la búsqueda al presionar Enter o hacer clic en la lupa
   const handleSearch = (e) => {
     if (e.key === "Enter" || e.type === "click") {
       if (searchTerm.trim() !== "") {
         navigate(`/buscar?q=${encodeURIComponent(searchTerm.trim())}`);
-        setSearchTerm(""); // Limpia el input tras buscar
+        setSearchTerm(""); 
         setMobileMenuOpen(false);
       }
     }
@@ -53,103 +55,170 @@ function Header() {
     user?.email?.charAt(0)?.toUpperCase() ||
     "U";
 
-  useEffect(() => {
-    cargarCategorias();
+  const fotoPerfil = perfil?.foto_perfil || user?.foto_perfil || user?.logo;
 
-    if (isAuthenticated) {
-      cargarNotificaciones();
-    }
-  }, [isAuthenticated]);
+  useEffect(() => {
+    const cargarDatos = async () => {
+      try {
+        await cargarCategorias();
+
+        if (isAuthenticated) {
+          await cargarNotificaciones();
+        }
+      } catch (error) {
+        console.error("Error al cargar los datos:", error);
+      }
+    };
+
+    cargarDatos().catch((error) => {
+      console.error("Error al ejecutar cargarDatos:", error);
+    });
+  }, [isAuthenticated, user, perfil]);
 
   const cargarNotificaciones = async () => {
-    try {
-      const data = await obtenerNotificaciones();
-      setPendientes(data.filter(n => !n.estado_notificacion).length);
-    } catch (error) {
-      console.error(error);
-    }
+      try {
+          const data = await obtenerNotificaciones();
+
+          if (!Array.isArray(data)) {
+              console.error("Respuesta de notificaciones no válida.");
+              setPendientes(0);
+              return;
+          }
+
+          setPendientes(data.filter(n => !n.estado_notificacion).length);
+      } catch {
+          console.error("Error al cargar notificaciones.");
+          setPendientes(0);
+      }
   };
 
   const cargarCategorias = async () => {
-    try {
-      const data = await obtenerCategorias();
-      setCategorias(data);
-    } catch (error) {
-      console.error(error);
-    }
+      try {
+          const data = await obtenerCategorias();
+
+          if (!Array.isArray(data)) {
+              console.error("Respuesta de categorías no válida.");
+              setCategorias([]);
+              return;
+          }
+
+          const categoriasActivas = data.filter(
+              cat =>
+                  cat.estado === "ACTIVO" ||
+                  cat.estado === null ||
+                  cat.estado === undefined
+          );
+
+          setCategorias(categoriasActivas);
+      } catch {
+          console.error("Error al cargar categorías.");
+          setCategorias([]);
+      }
   };
+
+  function CatalogoMenu({ id, categorias, catalogoOpen, onToggle, onClose, textoVacio }) {
+  return (
+    <div className="catalogo-container">
+      <button
+        type="button"
+        className="catalogo-link"
+        aria-expanded={catalogoOpen}
+        aria-controls={id}
+        onClick={onToggle}
+      >
+        Categorías
+        <i className={`fas fa-chevron-down dropdown-arrow ${catalogoOpen ? "rotate" : ""}`}></i>
+      </button>
+
+      <div
+        id={id}
+        className={`catalogo-dropdown ${catalogoOpen ? "show" : ""}`}
+      >
+        {categorias.length > 0 ? (
+          categorias.map((cat) => (
+            <Link
+              key={cat.id_categoria}
+              to={`/categoria/${cat.id_categoria}`}
+              onClick={onClose}
+            >
+              <i className="fas fa-tag"></i> {cat.nombre_categoria}
+            </Link>
+          ))
+        ) : (
+          <span className="dropdown-empty">{textoVacio}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NavegacionPrincipal({
+  rol,
+  cerrarMenus,
+  categorias,
+  catalogoOpen,
+  toggleCatalogo,
+  dropdownId,
+  textoVacio
+}) {
+  if (rol === "SUPER_ADMIN" || rol === "ADMINISTRADOR") {
+    return (
+      <Link to="/admin" onClick={cerrarMenus}>
+        Panel Principal
+      </Link>
+    );
+  }
+
+  if (rol === "VENDEDOR") {
+    return (
+      <>
+        <Link to="/vendedor" onClick={cerrarMenus}>Perfil Negocio</Link>
+        <Link to="/ventas" onClick={cerrarMenus}>Ventas</Link>
+        <Link to="/stock" onClick={cerrarMenus}>Inventario y Stock</Link>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Link to="/" onClick={cerrarMenus}>Inicio</Link>
+
+      <CatalogoMenu
+        id={dropdownId}
+        categorias={categorias}
+        catalogoOpen={catalogoOpen}
+        onToggle={toggleCatalogo}
+        onClose={cerrarMenus}
+        textoVacio={textoVacio}
+      />
+
+      <Link to="/negocios" onClick={cerrarMenus}>Negocios</Link>
+    </>
+  );
+}
 
   return (
     <header className="navbar">
 
-      {/* LOGO */}
-      <div className="logo-container" onClick={() => go("/")} style={{ cursor: "pointer" }}>
+      <Link to="/" className="logo-container" onClick={cerrarMenus}>
         <img src={logo} alt="Logo" className="logo" />
-      </div>
+      </Link>
 
-      {/* MENU DESKTOP */}
+      {/* MENU ESCRITORIO */}
       <nav className="menu">
-
-        {rol === "SUPER_ADMIN" ? (
-
-          <a onClick={() => go("/admin")}>Panel Principal</a>
-
-        ) : rol === "VENDEDOR" ? (
-
-          <>
-            <a onClick={() => go("/vendedor")}>Perfil Negocio</a>
-            <a onClick={() => go("/ventas")}>Ventas</a>
-            <a onClick={() => go("/stock")}>Inventario y Stock</a>
-          </>
-
-        ) : (
-
-          <>
-            <a onClick={() => go("/")}>Inicio</a>
-
-            {/* CATEGORÍAS DINÁMICAS */}
-            <div className="catalogo-container">
-
-              <a
-                className="catalogo-link"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setCatalogoOpen(!catalogoOpen);
-                }}
-              >
-                Categorías <i className={`fas fa-chevron-down dropdown-arrow ${catalogoOpen ? "rotate" : ""}`}></i>
-              </a>
-
-              <div className={`catalogo-dropdown ${catalogoOpen ? "show" : ""}`}>
-
-                {categorias.length > 0 ? (
-                  categorias.map((cat) => (
-                    <a
-                      key={cat.id_categoria}
-                      onClick={() => go(`/categoria/${cat.id_categoria}`)}
-                    >
-                      <i className="fas fa-tag"></i> {cat.nombre_categoria}
-                    </a>
-                  ))
-                ) : (
-                  <span className="dropdown-empty">
-                    Cargando...
-                  </span>
-                )}
-
-              </div>
-
-            </div>
-
-            <a onClick={() => go("/negocios")}>Negocios</a>
-          </>
-
-        )}
-
+        <NavegacionPrincipal
+          rol={rol}
+          cerrarMenus={cerrarMenus}
+          categorias={categorias}
+          catalogoOpen={catalogoOpen}
+          toggleCatalogo={() => setCatalogoOpen(!catalogoOpen)}
+          dropdownId="categorias-dropdown-desktop"
+          textoVacio="Cargando..."
+        />
       </nav>
 
       {/* SEARCH CONECTADO */}
-      {rol !== "SUPER_ADMIN" && rol !== "VENDEDOR" && (
+      {rol !== "SUPER_ADMIN" && rol !== "ADMINISTRADOR" && rol !== "VENDEDOR" && (
         <div className="search-box">
           <input
             type="text"
@@ -158,236 +227,176 @@ function Header() {
             onChange={(e) => setSearchTerm(e.target.value)}
             onKeyDown={handleSearch}
           />
-          <i className="fas fa-search" onClick={handleSearch} style={{ cursor: "pointer" }}></i>
+          <button
+            type="button"
+            className="search-button"
+            aria-label="Buscar"
+            onClick={handleSearch}
+          >
+            <i className="fas fa-search"></i>
+          </button>
         </div>
       )}
 
       {/* ICONOS */}
       <div className="user-icons">
-
         {isAuthenticated && (
-          <div className="user-profile" onClick={() => go("/perfil")}>
-            <div className="user-avatar">{avatarLetter}</div>
-          </div>
+          <Link
+            to="/perfil"
+            className="user-profile"
+            onClick={cerrarMenus}
+            aria-label="Ir al perfil"
+          >
+            {fotoPerfil ? (
+              <img
+                src={fotoPerfil}
+                alt="Perfil"
+                style={{
+                  width: "40px",
+                  height: "40px",
+                  borderRadius: "50%",
+                  objectFit: "cover",
+                  border: "2px solid #2c1810"
+                }}
+              />
+            ) : (
+              <div className="user-avatar">{avatarLetter}</div>
+            )}
+          </Link>
         )}
 
-        {rol !== "SUPER_ADMIN" && rol !== "VENDEDOR" && (
-          <div className="cart-icon" onClick={() => go("/carrito")}>
+        {rol !== "SUPER_ADMIN" && rol !== "ADMINISTRADOR" && rol !== "VENDEDOR" && (
+          <Link
+            to="/carrito"
+            className="cart-icon"
+            onClick={cerrarMenus}
+            aria-label="Ir al carrito"
+          >
             <i className="fas fa-shopping-cart"></i>
-          </div>
+          </Link>
         )}
 
         {isAuthenticated && (
-          <div className="bell-container" onClick={() => go("/notificaciones")}>
+          <Link
+            to="/notificaciones"
+            className="bell-container"
+            onClick={cerrarMenus}
+            aria-label={`Notificaciones: ${pendientes} pendientes`}
+          >
             <i className="fas fa-bell"></i>
             {pendientes > 0 && <span className="badge">{pendientes}</span>}
-          </div>
+          </Link>
         )}
 
-        {/* MENU MOBILE BOTÓN */}
-        <div
+        <button
+          type="button"
           className="mobile-toggle"
+          aria-label="Abrir menú"
+          aria-expanded={mobileMenuOpen}
           onClick={() => setMobileMenuOpen(true)}
         >
           <i className="fas fa-bars"></i>
-        </div>
-
+        </button>
       </div>
 
-      {/* OVERLAY */}
-      <div
+      <button
+        type="button"
         className={`mobile-overlay ${mobileMenuOpen ? "show" : ""}`}
+        aria-label="Cerrar menú"
+        tabIndex={mobileMenuOpen ? 0 : -1}
         onClick={() => setMobileMenuOpen(false)}
       />
 
-      {/* ========================= */}
-      {/* MENÚ LATERAL */}
-      {/* ========================= */}
+      {/* MENÚ MÓVIL */}
       <div className={`mobile-menu ${mobileMenuOpen ? "show" : ""}`}>
-
         <div className="mobile-header">
-
           {isAuthenticated ? (
             <>
-              <div className="mobile-avatar">
-                {avatarLetter}
-              </div>
-
-              <h3>
-                {user?.primer_nombre}
-              </h3>
+              {fotoPerfil ? (
+                <img 
+                  src={fotoPerfil} 
+                  alt="Perfil" 
+                  style={{
+                    width: "70px",
+                    height: "70px",
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                    margin: "0 auto 10px",
+                    border: "2px solid #fff",
+                    display: "block"
+                  }} 
+                />
+              ) : (
+                <div className="mobile-avatar">{avatarLetter}</div>
+              )}
+              <h3>{user?.primer_nombre}</h3>
             </>
           ) : (
             <h3>Menú</h3>
           )}
-
         </div>
 
-        {rol === "SUPER_ADMIN" ? (
-
-          <a onClick={() => go("/admin")}>
-            Panel Principal
-          </a>
-
+        {rol === "SUPER_ADMIN" || rol === "ADMINISTRADOR" ? (
+          <Link to="/admin" onClick={cerrarMenus}>Panel Principal</Link>
         ) : rol === "VENDEDOR" ? (
-
           <>
-            <a onClick={() => go("/vendedor")}>
-              Perfil Negocio
-            </a>
-
-            <a onClick={() => go("/ventas")}>
-              Ventas
-            </a>
-
-            <a onClick={() => go("/stock")}>
-              Inventario y Stock
-            </a>
+            <Link to="/vendedor" onClick={cerrarMenus}>Perfil Negocio</Link>
+            <Link to="/ventas" onClick={cerrarMenus}>Ventas</Link>
+            <Link to="/stock" onClick={cerrarMenus}>Inventario y Stock</Link>
           </>
-
         ) : (
-
           <>
-            <a onClick={() => go("/")}>
-              Inicio
-            </a>
-
-            <div className="catalogo-container">
-
-              <a
-                className="catalogo-link"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setCatalogoOpen(!catalogoOpen);
-                }}
-              >
-                Categorías <i className={`fas fa-chevron-down dropdown-arrow ${catalogoOpen ? "rotate" : ""}`}></i>
-              </a>
-
-              <div
-                className={`catalogo-dropdown ${catalogoOpen ? "show" : ""}`}
-              >
-
-                {categorias.length > 0 ? (
-                  categorias.map((cat) => (
-                    <a
-                      key={cat.id_categoria}
-                      onClick={() =>
-                        go(`/categoria/${cat.id_categoria}`)
-                      }
-                    >
-                      <i className="fas fa-tag"></i> {cat.nombre_categoria}
-                    </a>
-                  ))
-                ) : (
-                  <span className="dropdown-empty">
-                    No hay categorías
-                  </span>
-                )}
-
-              </div>
-
-            </div>
-
-            <a onClick={() => go("/negocios")}>
-              Negocios
-            </a>
-
+              <NavegacionPrincipal
+                rol={rol}
+                cerrarMenus={cerrarMenus}
+                categorias={categorias}
+                catalogoOpen={catalogoOpen}
+                toggleCatalogo={() => setCatalogoOpen(!catalogoOpen)}
+                dropdownId="categorias-dropdown-mobile"
+                textoVacio="No hay categorías"
+              />
           </>
-
         )}
 
         {!isAuthenticated ? (
-
           <>
-            <a onClick={() => go("/registrar-negocio")}>
-              Registrar negocio
-            </a>
-            
-            <a onClick={() => go("/login")}>
-              Iniciar Sesión
-            </a>
-
-            <a onClick={() => go("/registro")}>
-              Registro
-            </a>
-
-            
+            <Link to="/registrar-negocio" onClick={cerrarMenus}>Registrar negocio</Link>
+            <Link to="/login" onClick={cerrarMenus}>Iniciar Sesión</Link>
+            <Link to="/registro" onClick={cerrarMenus}>Registrarse</Link>
           </>
-
         ) : rol === "CLIENTE" ? (
-
           <>
-            <a onClick={() => go("/perfil")}>
-              Mi Perfil
-            </a>
-
-            <a onClick={() => go("/historial")}>
-              Historial/Compras
-            </a>
-
-            <a onClick={() => go("/contacto")}>
-              Contáctenos/PQRS
-            </a>
-
-            <a onClick={() => go("/registrar-negocio")}>
-              Registrar negocio
-            </a>
+            <Link to="/perfil" onClick={cerrarMenus}>Mi Perfil</Link>
+            <Link to="/historial" onClick={cerrarMenus}>Historial/Compras</Link>
+            <Link to="/contacto" onClick={cerrarMenus}>Contáctenos/PQRS</Link>
+            <Link to="/registrar-negocio" onClick={cerrarMenus}>Registrar negocio</Link>
           </>
-
-        ) : rol === "SUPER_ADMIN" ? (
-
+        ) : rol === "SUPER_ADMIN" || rol === "ADMINISTRADOR" ? (
           <>
-            <a onClick={() => go("/perfil")}>
-              Perfil
-            </a>
-
-            <a onClick={() => go("/admin/negocios")}>
-              Negocios
-            </a>
-
-            <a onClick={() => go("/admin/usuarios")}>
-              Usuarios
-            </a>
-
-            <a onClick={() => go("/admin/solicitudes")}>
-              Solicitudes
-            </a>
-
-            <a onClick={() => go("/admin/pqrs")}>
-              PQRS
-            </a>
-
-            <a onClick={() => go("/ventas")}>
-              Reportes
-            </a>
+            <Link to="/perfil" onClick={cerrarMenus}>Perfil</Link>
+            <Link to="/admin/negocios" onClick={cerrarMenus}>Negocios</Link>
+            <Link to="/admin/usuarios" onClick={cerrarMenus}>Usuarios</Link>
+            <Link to="/admin/solicitudes" onClick={cerrarMenus}>Solicitudes</Link>
+            <Link to="/admin/pqrs" onClick={cerrarMenus}>PQRS</Link>
+            <Link to="/admin/reportes" onClick={cerrarMenus}>Reportes</Link>
           </>
-
         ) : rol === "VENDEDOR" ? (
-
           <>
-            <a onClick={() => go("/perfil")}>
-              Perfil
-            </a>
-
-            <a onClick={() => go("/contacto")}>
-              Contáctenos/PQRS
-            </a>
+            <Link to="/perfil" onClick={cerrarMenus}>Perfil</Link>
+            <Link to="/contacto" onClick={cerrarMenus}>Contáctenos/PQRS</Link>
           </>
-
         ) : null}
 
         {isAuthenticated && (
-          <a
+          <button
+            type="button"
             className="logout"
             onClick={handleLogout}
           >
             Cerrar Sesión
-          </a>
+          </button>
         )}
-
       </div>
-
     </header>
   );
 }
