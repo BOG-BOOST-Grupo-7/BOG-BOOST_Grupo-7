@@ -8,8 +8,11 @@ import {
     desactivarCuenta
 } from "../../api/perfilApi";
 
+import { subirFotoPerfil } from "../../api/uploadApi";
+
 function Perfil() {
-    const { logout } = useAuth();
+    
+    const { logout, actualizarPerfilContexto } = useAuth();
     const fileInputRef = useRef(null);
 
     const [perfil, setPerfil] = useState({
@@ -26,7 +29,7 @@ function Perfil() {
     const [editando, setEditando] = useState({});
 
     useEffect(() => {
-        cargarPerfil();
+        void cargarPerfil();
     }, []);
 
     const cargarPerfil = async () => {
@@ -132,19 +135,41 @@ function Perfil() {
         }
     };
 
-    const handleImagen = (file) => {
+    const handleImagen = async (file) => {
         if (!file) return;
+
+        // 1. Mostrar vista previa inmediata
         const preview = URL.createObjectURL(file);
         setPerfil((prev) => ({
             ...prev,
             foto_perfil: preview,
         }));
+
+        // 2. Subir al servidor
+        try {
+            const respuesta = await subirFotoPerfil(file);
+            
+            // 3. Actualizar con la URL oficial de Supabase
+            if (respuesta && respuesta.url) {
+                setPerfil((prev) => ({
+                    ...prev,
+                    foto_perfil: respuesta.url,
+                }));
+
+                // 2. Actualizamos el contexto global
+                actualizarPerfilContexto({ foto_perfil: respuesta.url });
+            }
+        } catch (error) {
+            console.error("Error al subir la imagen:", error);
+            alert("Hubo un error al subir la foto. Intenta de nuevo.");
+            void cargarPerfil(); // Restaurar la foto anterior en caso de fallo
+        }
     };
 
     const handleDrop = (e) => {
         e.preventDefault();
         const file = e.dataTransfer.files[0];
-        handleImagen(file);
+        void handleImagen(file);
     };
 
     const renderCampo = (label, campo, icono) => (
@@ -214,11 +239,13 @@ function Perfil() {
 
             <div className="perfil-card">
                 <div className="avatar-section">
-                    <div
+                    <button
+                        type="button"
                         className="avatar-container"
                         onDrop={handleDrop}
                         onDragOver={(e) => e.preventDefault()}
                         onClick={() => fileInputRef.current?.click()}
+                        aria-label="Seleccionar foto de perfil"
                     >
                         {perfil.foto_perfil ? (
                             <img
@@ -242,9 +269,13 @@ function Perfil() {
                             type="file"
                             accept="image/*"
                             hidden
-                            onChange={(e) => handleImagen(e.target.files?.[0])}
+                            onChange={(e) => {
+                                const archivo = e.target.files?.[0];
+                                void handleImagen(archivo);
+                                e.target.value = null;
+                            }}
                         />
-                    </div>
+                    </button>
 
                     <p className="avatar-texto">
                         Haz clic o arrastra una imagen
@@ -261,14 +292,16 @@ function Perfil() {
 
                     <div className="perfil-field-wrapper">
                         <div className="info-field">
-                            <label>
+                            <div className="info-label">
                                 <i className="fas fa-envelope"></i>
                                 Correo Electrónico
-                            </label>
+                            </div>
+
                             <div className="field-value readonly-field">
                                 <span className="field-text">{perfil.email}</span>
                             </div>
                         </div>
+
                         <hr className="field-divider" />
                     </div>
 

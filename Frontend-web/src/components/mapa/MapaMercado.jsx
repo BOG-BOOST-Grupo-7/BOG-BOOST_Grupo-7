@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 import ModalInfoPuesto from '../components/mapa/ModalInfoPuesto';
-import './MapaMercado.css';
+import '../../styles/MapaMercado.css';
 
 const MapaMercado = () => {
   const [escala, setEscala] = useState(1);
@@ -47,7 +47,7 @@ const MapaMercado = () => {
       }
     };
 
-    cargarTodo();
+    void cargarTodo();
   }, []);
 
   // Función para asociar el número de puesto con el negocio aprobado
